@@ -8,7 +8,8 @@ import requests
 from app.config import FRONT_URL
 from app.errors import ForbiddenRequest
 from app.models.recipe import RecipeVisibility
-from app.models import Recipe, Household
+from app.models import Recipe, Household, Item
+from app.service.cookidoo_scraping import is_cookidoo_url, parse_cookidoo_html
 from app.service.recipe_public_scraping import (
     scrapeHTML,
     scrapeHTMLLLM,
@@ -142,6 +143,14 @@ def scrapeStream(
         )
 
     yield {"status": "scraping_recipe"}
+    if is_cookidoo_url(url):
+        parsed = parse_cookidoo_html(url, res.text)
+        if parsed:
+            items = {}
+            for original, ingredient in parsed["items"].items():
+                existing = Item.find_by_name(household.id, ingredient["name"])
+                items[original] = (existing.obj_to_dict() if existing else {}) | ingredient
+            return {"recipe": parsed["recipe"], "items": items}
     return (yield from scrapePublicStream(url, res.text, household))
 
 
